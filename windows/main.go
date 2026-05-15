@@ -4,8 +4,11 @@ package main
 
 import (
 	"crypto/sha256"
+	"flag"
+	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -14,6 +17,43 @@ import (
 const pollInterval = 250 * time.Millisecond
 
 func main() {
+	installFlag := flag.Bool("install", false, "register for autostart at user logon and exit")
+	uninstallFlag := flag.Bool("uninstall", false, "unregister from autostart and exit")
+	flag.Parse()
+
+	switch {
+	case *installFlag:
+		exe, err := install()
+		if err != nil {
+			notify("install failed: " + err.Error())
+			os.Exit(1)
+		}
+		// Spawn a detached daemon. The mutex guard in the new process
+		// turns this into a no-op when an instance is already running.
+		spawn := exec.Command(exe)
+		startMsg := "Will start at next login."
+		if err := spawn.Start(); err == nil {
+			spawn.Process.Release()
+			startMsg = "Daemon started; will also start at next login."
+		}
+		notify(fmt.Sprintf("Installed:\n%s\n\n%s", exe, startMsg))
+		return
+	case *uninstallFlag:
+		if err := uninstall(); err != nil {
+			notify("uninstall failed: " + err.Error())
+			os.Exit(1)
+		}
+		notify("Uninstalled. Stopping daemon.")
+		// taskkill matches by image name, so it also terminates this
+		// process. The MessageBox above has already returned.
+		exec.Command("taskkill", "/F", "/IM", "ssh-clipboard.exe").Run()
+		return
+	}
+
+	if !ensureSingleton() {
+		os.Exit(0)
+	}
+
 	log.SetFlags(log.LstdFlags)
 
 	home, err := os.UserHomeDir()
@@ -24,6 +64,14 @@ func main() {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		log.Fatalf("create %s: %v", dir, err)
 	}
+
+	// The GUI-subsystem build has no console; redirect log output to a file
+	// so failures stay diagnosable.
+	logPath := filepath.Join(dir, "ssh-clipboard.log")
+	if f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		log.SetOutput(f)
+	}
+
 	inPath := filepath.Join(dir, "in.txt")
 	outPath := filepath.Join(dir, "out.txt")
 

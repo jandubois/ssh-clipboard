@@ -1,8 +1,13 @@
 #!/bin/sh
-# Send the macOS clipboard to the Windows side.
+# Pipe stdin to the watcher's in.txt on the named ssh host.
 # Strips CR so the on-disk file stays LF-only.
 set -eu
+if [ $# -ne 1 ]; then
+    echo "usage: $(basename "$0") <ssh-host>" >&2
+    exit 2
+fi
+host=$1
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-pbpaste | tr -d '\r' > "$tmp"
-scp -q "$tmp" windows:.clipboard/in.txt
+tr -d '\r' > "$tmp"
+scp -q "$tmp" "$host:.clipboard/in.txt"

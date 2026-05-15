@@ -1,7 +1,12 @@
 #!/bin/sh
-# Pull the latest Windows clipboard contents into the macOS clipboard.
+# Fetch the watcher's out.txt from the named ssh host and write it to stdout.
 set -eu
+if [ $# -ne 1 ]; then
+    echo "usage: $(basename "$0") <ssh-host>" >&2
+    exit 2
+fi
+host=$1
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-scp -q windows:.clipboard/out.txt "$tmp"
-pbcopy < "$tmp"
+scp -q "$host:.clipboard/out.txt" "$tmp"
+cat "$tmp"
