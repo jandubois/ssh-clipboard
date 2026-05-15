@@ -15,6 +15,7 @@ from pathlib import Path
 
 HERE     = Path(__file__).resolve().parent
 PLIST    = HERE / "info.plist"
+SCRIPTS  = HERE.parent / "macos"
 WORKFLOW = HERE.parent / "ssh-clipboard.alfredworkflow"
 
 parser = argparse.ArgumentParser(description="build the ssh-clipboard Alfred workflow")
@@ -31,11 +32,11 @@ O_PASTE = "B7C8D9E0-F1A2-4B3C-9D4E-5F6A7B8C9D05"
 COPY_SCRIPT = '''host="${1:-$host}"
 osascript -e 'tell application "System Events" to keystroke "c" using command down'
 sleep 0.15
-pbpaste | "$script_dir/clip-push" "$host"
+pbpaste | ./clip-push "$host"
 '''
 
 PASTE_SCRIPT = '''host="${1:-$host}"
-"$script_dir/clip-pull" "$host"
+./clip-pull "$host"
 '''
 
 README = """hpcopy / hppaste — sync the macOS clipboard with a Windows host over ssh.
@@ -60,7 +61,7 @@ def kw(uid, k, sub):
                        "subtext": sub, "withspace": True}}
 
 def sh(uid, src):
-    return {"uid": uid, "type": "alfred.workflow.action.script", "version": 3,
+    return {"uid": uid, "type": "alfred.workflow.action.script", "version": 2,
             "config": {"concurrently": False, "escaping": 102, "script": src,
                        "scriptargtype": 1, "scriptfile": "", "subtype": "", "type": 0}}
 
@@ -80,8 +81,7 @@ plist = {
     "createdby": "Jan Dubois",
     "description": "Sync the macOS clipboard with a Windows host over ssh.",
     "disabled": False, "version": "1.0", "webaddress": "", "readme": README,
-    "variables": {"host": args.host,
-                  "script_dir": str((HERE.parent / "macos").resolve())},
+    "variables": {"host": args.host},
     "objects": [
         kw(T_COPY, "hpcopy", "Copy selection to Windows clipboard"),
         sh(A_COPY, COPY_SCRIPT),
@@ -104,6 +104,14 @@ with open(PLIST, "wb") as f:
     plistlib.dump(plist, f)
 print(f"wrote {PLIST}")
 
+def add_executable(z: zipfile.ZipFile, src: Path, arcname: str) -> None:
+    info = zipfile.ZipInfo(arcname)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = 0o100755 << 16  # regular file, rwxr-xr-x
+    z.writestr(info, src.read_bytes())
+
 with zipfile.ZipFile(WORKFLOW, "w", zipfile.ZIP_DEFLATED) as z:
     z.write(PLIST, arcname="info.plist")
+    add_executable(z, SCRIPTS / "clip-push", "clip-push")
+    add_executable(z, SCRIPTS / "clip-pull", "clip-pull")
 print(f"wrote {WORKFLOW}")
