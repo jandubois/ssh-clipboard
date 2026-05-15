@@ -1,0 +1,8 @@
+#!/bin/sh
+# Send the macOS clipboard to the Windows side.
+# Strips CR so the on-disk file stays LF-only.
+set -eu
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+pbpaste | tr -d '\r' > "$tmp"
+scp -q "$tmp" windows:.clipboard/in.txt
